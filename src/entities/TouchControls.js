@@ -62,6 +62,8 @@ export class TouchControls {
         this.scene = scene;
         this.layout = loadLayout();
         this.settingsMode = false;
+        // Set while a modal overlay (scrap bench) owns input.
+        this.disabled = false;
         this.joyPointer = null;
         this.joyOrigin = { x: 0, y: 0 };
         this.dragTarget = null;
@@ -246,6 +248,7 @@ export class TouchControls {
     inJoyZone(x) { return x < this.layout.joyX + this.layout.joyR + 80; }
 
     onDown(pointer, currentlyOver) {
+        if (this.disabled) return;
         const x = pointer.x, y = pointer.y;
 
         if (!this.settingsMode && this.near(this.btnSettings, x, y, 34)) { this.openSettings(); return; }
@@ -279,6 +282,7 @@ export class TouchControls {
     }
 
     onMove(pointer) {
+        if (this.disabled) return;
         const x = pointer.x, y = pointer.y;
 
         if (this.settingsMode && this.draggingSlider) {

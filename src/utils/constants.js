@@ -18,6 +18,10 @@ export const PLAYER_CONFIG = {
     WALL_CLING_FALL_SPEED: 50,
     SLIDE_SPEED: 500,
     SLIDE_DURATION: 350,
+    SLIDE_QUICKDRAW_MS: 800,
+    SLIDE_RELOAD_RUSH: 0.5,
+    SLIDE_SPREAD_MULT: 0.3,
+    CLING_SPREAD_MULT: 0.45,
     SPAWN_SHIELD_MS: 1500,
     COYOTE_MS: 100,
     JUMP_BUFFER_MS: 140,
@@ -117,6 +121,19 @@ export function isStormActive(gameStartTime, now = Date.now()) {
     // This keeps every match from opening inside a storm (elapsed ~0).
     return (elapsed % RAD_CONFIG.STORM_INTERVAL) >= (RAD_CONFIG.STORM_INTERVAL - RAD_CONFIG.STORM_DURATION);
 }
+
+// Mid-match scrap bench. Upgrades only touch client-side stats (ammo, reload,
+// movement) so offline and server-authoritative online stay in sync without a
+// protocol change; damage and HP remain server-owned.
+export const CRAFT_CONFIG = {
+    STARTING_SCRAP: 0,
+    SCRAP_PER_KILL: 1,
+    UPGRADES: {
+        RELOAD: { name: 'QUICK HANDS', desc: 'Reload 25% faster per level', cost: 3, maxLevel: 2 },
+        MAG: { name: 'EXTENDED MAGS', desc: '+50% magazine per level', cost: 3, maxLevel: 2 },
+        SPEED: { name: 'LIGHT FRAME', desc: '+8% move speed per level', cost: 3, maxLevel: 2 },
+    },
+};
 
 export const COLORS = {
     BACKGROUND: 0x1a0a00,

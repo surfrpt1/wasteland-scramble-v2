@@ -14,7 +14,11 @@ multiplayer. Play it straight in your browser — no download needed.
 - **Scrap Weapons** - Nail guns, acid sprayers, pipe rifles, and more
 - **Radiation Zones & Storms** - Stand in green zones to build exposure; periodic rad storms
   raise exposure across the whole map. Exposure ramps damage and decays when you retreat
-- **Wall Cling** - Stick to walls for ambushes and strategic positioning
+- **Wall Cling** - Stick to walls for ambushes, strategic positioning, and steadier aim
+- **Combat-Tuned Movement** - Sliding unlocks an 800ms quickdraw window, shaves half the
+  remaining time off an in-progress reload, and kicks up dust - dodge and re-engage in one move
+- **Scrap Bench** - Earn scrap for every kill and spend it mid-match on faster reloads, larger
+  magazines, or lighter legs (press `B` or tap the scrap readout)
 - **Authoritative Multiplayer** - Host rounds with a kill limit and time limit, player names,
   live kill feed, and match rankings. Bullets, HP, radiation, pickups and respawns are all
   decided by the server
@@ -40,6 +44,7 @@ multiplayer. Play it straight in your browser — no download needed.
 | Jump            | Space        |
 | Slide           | Shift        |
 | Wall Cling      | Q            |
+| Scrap Bench     | B            |
 | Switch Weapon   | 1-4          |
 | Pause           | ESC          |
 | Toggle Sound    | M            |
@@ -93,8 +98,8 @@ For the recommended single-service setup you don't need to set anything.
 ### Setup
 
 ```bash
-git clone https://github.com/surfrpt1/wasteland-scramble.git
-cd wasteland-scramble
+git clone https://github.com/surfrpt1/wasteland-scramble-v2.git
+cd wasteland-scramble-v2
 npm install
 npm run dev
 ```

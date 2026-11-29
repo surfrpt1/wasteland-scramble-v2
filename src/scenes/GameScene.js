@@ -1,10 +1,11 @@
 import Phaser from 'phaser';
-import { GAME_CONFIG, PLAYER_CONFIG, COLORS, WEAPON_CONFIG, BOT_CONFIG, RAD_CONFIG } from '../utils/constants.js';
+import { GAME_CONFIG, PLAYER_CONFIG, COLORS, WEAPON_CONFIG, BOT_CONFIG, RAD_CONFIG, CRAFT_CONFIG } from '../utils/constants.js';
 import { Player } from '../entities/Player.js';
 import { Bot } from '../entities/Bot.js';
 import { RemotePlayer } from '../entities/RemotePlayer.js';
 import { WeaponSystem } from '../entities/Weapon.js';
 import { TouchControls } from '../entities/TouchControls.js';
+import { CraftingSystem } from '../systems/CraftingSystem.js';
 import { NetClient } from '../net/NetClient.js';
 import { JUNKYARD_MAP, buildMap, buildRadZones, buildPickups, buildDecor } from '../maps/junkyard.js';
 
@@ -136,6 +137,7 @@ export class GameScene extends Phaser.Scene {
 
         // UI
         this.createUI();
+        this.crafting = new CraftingSystem(this);
 
         // Touch / on-screen controls
         this.touchControls = new TouchControls(this);
@@ -154,10 +156,17 @@ export class GameScene extends Phaser.Scene {
         });
 
         // ESC opens the pause / quit menu instead of instantly abandoning the match.
-        this.input.keyboard.on('keydown-ESC', () => this.togglePause());
+        this.input.keyboard.on('keydown-ESC', () => {
+            if (this.crafting && this.crafting.isOpen) {
+                this.crafting.close();
+                return;
+            }
+            this.togglePause();
+        });
 
         this.events.on('playerDied', (player, cause) => {
             if (player.sprite) this.spawnDeathBurst(player.sprite.x, player.sprite.y);
+            if (this.crafting && player === this.players[0]) this.crafting.close();
             if (this.gameMode !== 'online') {
                 this.showKillFeed(player, cause);
                 // Credit the actual shooter when known (tracked via lastHitFrom
@@ -169,6 +178,7 @@ export class GameScene extends Phaser.Scene {
                     if (killerIdx === 0) {
                         const audio = this.registry.get('sound');
                         if (audio) audio.killConfirm();
+                        if (this.crafting) this.crafting.addScrap(CRAFT_CONFIG.SCRAP_PER_KILL);
                     }
                 }
             }
@@ -356,6 +366,7 @@ export class GameScene extends Phaser.Scene {
                 if (evt.killerId && this.net && this.net.socket && evt.killerId === this.net.socket.id) {
                     const audio = this.registry.get('sound');
                     if (audio) audio.killConfirm();
+                    if (this.crafting) this.crafting.addScrap(CRAFT_CONFIG.SCRAP_PER_KILL);
                 }
                 if (this.net && this.net.socket && this.net.socket.id === evt.victimId) {
                     this.handleLocalDeath();
@@ -1040,6 +1051,7 @@ export class GameScene extends Phaser.Scene {
         ui.add([soundBtnBg, this.soundBtnLabel]);
         this.input.on('pointerup', (pointer) => {
             if (this.pauseUI) return;
+            if (this.crafting && this.crafting.isOpen) return;
             const s = this.soundBtnRect;
             const px = pointer.x, py = pointer.y;
             if (s && this.matchOver !== true &&
@@ -1161,13 +1173,14 @@ export class GameScene extends Phaser.Scene {
 
         // Controls hint
         this.controlsHint = this.add.text(14, GAME_CONFIG.HEIGHT - 18,
-            'CLICK: Shoot | R: Reload | R-CLICK: Grapple | WASD: Move | SPACE: Jump | 1-4: Weapons | Q: Wall Cling', {
+            'CLICK: Shoot | R: Reload | R-CLICK: Grapple | WASD: Move | SPACE: Jump | 1-4: Weapons | Q: Cling | B: Bench', {
             fontSize: '11px', fontFamily: 'monospace', color: '#665544'
         });
         ui.add(this.controlsHint);
     }
 
     selectWeapon(key) {
+        if (this.crafting && this.crafting.isOpen) return;
         if (WEAPON_CONFIG[key]) {
             this.weapons[0].switchWeapon(key);
             this.players[0].setWeapon(key);
@@ -1464,7 +1477,10 @@ export class GameScene extends Phaser.Scene {
 
         // Match over: freeze simulation so the rankings screen isn't a
         // background brawl that keeps changing the score under the overlay.
-        if (this.matchOver) return;
+        if (this.matchOver) {
+            if (this.crafting && this.crafting.isOpen) this.crafting.close();
+            return;
+        }
 
         // --- UPDATE PLAYERS ---
         for (let i = 0; i < this.players.length; i++) {
@@ -1523,7 +1539,8 @@ export class GameScene extends Phaser.Scene {
                     player.sprite.x, player.sprite.y - 8, aimX, aimY
                 );
 
-                if (wantsShoot && player.isAlive && !this.weapons[0].isReloadingWeapon) {
+                if (wantsShoot && player.isAlive && !this.weapons[0].isReloadingWeapon &&
+                    (!this.crafting || !this.crafting.isOpen)) {
                     const angle = Phaser.Math.Angle.Between(
                         player.sprite.x, player.sprite.y - 8, aimX, aimY
                     );

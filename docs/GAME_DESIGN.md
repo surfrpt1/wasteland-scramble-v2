@@ -46,13 +46,16 @@
 - Press Q while against a wall in mid-air
 - Player clings to wall for up to 2 seconds
 - Gravity disabled during cling
-- Press jump while clinging to leap off wall
+- Press jump while clinging to leap off wall with a boosted wall-kick
+- While clinging, weapon spread is cut to 45% - a perch for accurate shots
 - Enables ambush tactics and strategic positioning
 
 ### Slide (Shift Key)
 - Brief 350ms dash at 500 px/s
-- Player becomes semi-transparent (phase visual)
+- Player becomes semi-transparent (phase visual) and kicks up dust
 - Must be on ground to initiate
+- **Quickdraw**: for 800ms after sliding, weapon spread is cut to 30%
+- **Rushed reload**: sliding shaves 50% off the remaining time of an in-progress reload
 - Useful for dodging and repositioning
 
 ## Weapon System
@@ -76,6 +79,22 @@
 - Very low damage (3), extreme fire rate (65ms)
 - Very wide spread, 100 ammo
 - Area denial weapon
+
+## Mid-Match Scrap Bench
+
+Every kill awards 1 scrap to the killer. Scrap is spent at the bench (press `B` or tap the
+scrap readout) on upgrades that last until the match ends. Each upgrade has two levels at
+3 scrap per level:
+
+| Upgrade        | Effect per level                         |
+| -------------- | ---------------------------------------- |
+| Quick Hands    | Reload time -25%                         |
+| Extended Mags  | Magazine capacity +50% (mags refill)     |
+| Light Frame    | Move speed +8%                           |
+
+Upgrades deliberately touch only client-side stats (ammo, reload, movement). Damage and HP
+remain server-owned in online play, so crafting needs no protocol change and cannot desync
+a match.
 
 ## Map: Junkyard
 
@@ -141,6 +160,8 @@ Bots use simple but effective AI:
 6. **Difficulty**: Randomized reaction times and accuracy
 
 ## Progression (Planned)
+
+The in-match scrap bench above is implemented. The following meta progression is still planned:
 
 - **Scrap Currency**: Earned from kills and match performance
 - **Character Customization**: Different scavenger outfits and accessories

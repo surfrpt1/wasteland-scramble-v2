@@ -8,6 +8,13 @@ export class WeaponSystem {
         this.lastFired = 0;
         this.isReloading = false;
         this.reloadStart = 0;
+        this.reloadEndAt = 0;
+        this.reloadDur = 0;
+        this.reloadTimer = null;
+        // Scrap-bench upgrade modifiers (only the local player's weapons get
+        // non-default values; bots keep 1).
+        this.reloadMult = 1;
+        this.magMult = 1;
 
         // Magazine ammo only (like Mini Militia). Reload replenishes from infinite reserve.
         this.mag = {};
@@ -56,27 +63,58 @@ export class WeaponSystem {
         return this._audio;
     }
 
+    get reloadDuration() {
+        return (this.config.reloadTime || 1500) * (this.reloadMult || 1);
+    }
+
+    getMagCapacity(weaponKey = this.currentWeapon) {
+        const cfg = WEAPON_CONFIG[weaponKey];
+        if (!cfg) return 0;
+        return Math.round(cfg.ammo * (this.magMult || 1));
+    }
+
     get reloadProgress() {
         if (!this.isReloading) return 1;
-        const elapsed = this.scene.time.now - this.reloadStart;
-        const dur = this.config.reloadTime || 1500;
-        return Math.min(1, elapsed / dur);
+        const dur = this.reloadDur || this.reloadDuration;
+        const remaining = Math.max(0, this.reloadEndAt - this.scene.time.now);
+        return Math.min(1, 1 - remaining / dur);
     }
 
     reload(time) {
         const cfg = this.config;
         if (this.isReloading) return;
-        if (this.mag[this.currentWeapon] >= cfg.ammo) return; // already full
+        if (this.mag[this.currentWeapon] >= this.getMagCapacity(this.currentWeapon)) return; // already full
 
         this.isReloading = true;
         this.reloadStart = time;
+        this.reloadDur = this.reloadDuration;
+        this.reloadEndAt = time + this.reloadDur;
+        const key = this.currentWeapon;
         if (this.audio) this.audio.reload();
 
-        const dur = cfg.reloadTime || 1500;
-        this.scene.time.delayedCall(dur, () => {
-            this.mag[this.currentWeapon] = cfg.ammo;
-            this.isReloading = false;
+        this.reloadTimer = this.scene.time.delayedCall(this.reloadDur, () => {
+            this.finishReload(key);
         });
+    }
+
+    // A slide shaves time off an in-progress reload (quickdraw payoff).
+    rushReload(fraction = 0.5) {
+        if (!this.isReloading || !this.reloadEndAt) return;
+        const now = this.scene.time.now;
+        const remaining = this.reloadEndAt - now;
+        if (remaining <= 0) return;
+        this.reloadEndAt = now + remaining * (1 - fraction);
+        if (this.reloadTimer) this.reloadTimer.remove(false);
+        const key = this.currentWeapon;
+        this.reloadTimer = this.scene.time.delayedCall(Math.max(0, this.reloadEndAt - now), () => {
+            this.finishReload(key);
+        });
+    }
+
+    finishReload(weaponKey) {
+        this.reloadTimer = null;
+        this.mag[weaponKey] = this.getMagCapacity(weaponKey);
+        this.isReloading = false;
     }
 
     canFire(time) {
@@ -93,7 +131,10 @@ export class WeaponSystem {
         this.lastFired = time;
         this.mag[this.currentWeapon]--;
 
-        const spread = (Math.random() - 0.5) * cfg.spread * 2;
+        const spreadMult = (shooter && typeof shooter.getSpreadMultiplier === 'function')
+            ? shooter.getSpreadMultiplier()
+            : 1;
+        const spread = (Math.random() - 0.5) * cfg.spread * 2 * spreadMult;
         const finalAngle = angle + spread;
 
         // Gunshot sound (procedural, tailored per weapon)
@@ -293,7 +334,7 @@ export class WeaponSystem {
 
     addAmmo(weaponKey, amount) {
         if (this.mag[weaponKey] !== undefined) {
-            this.mag[weaponKey] = Math.min(this.mag[weaponKey] + amount, WEAPON_CONFIG[weaponKey].ammo);
+            this.mag[weaponKey] = Math.min(this.mag[weaponKey] + amount, this.getMagCapacity(weaponKey));
         }
     }
 }

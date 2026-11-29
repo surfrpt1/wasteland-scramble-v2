@@ -13,6 +13,8 @@ export class Player {
         this.isWallClinging = false;
         this.wallClingTimer = 0;
         this.isSliding = false;
+        this.slideBuffUntil = 0;
+        this.speedMult = 1;
         this.facingRight = true;
         this.lastJumpState = false;
         this.prevJumpDown = false;
@@ -94,7 +96,7 @@ export class Player {
         const body = this.sprite.body;
         const onGround = body.blocked.down || body.touching.down;
         if (onGround) this.lastGroundedAt = time;
-        const speed = PLAYER_CONFIG.SPEED * (onGround ? 1 : 0.85);
+        const speed = PLAYER_CONFIG.SPEED * this.speedMult * (onGround ? 1 : 0.85);
 
         if (this.grappleActive && this.grapplePoint) {
             // Grapple pulls toward point
@@ -236,14 +238,32 @@ export class Player {
 
         if (slideKey && onGround && !this.isSliding) {
             this.isSliding = true;
+            this.slideBuffUntil = this.scene.time.now + PLAYER_CONFIG.SLIDE_QUICKDRAW_MS;
             const dir = this.facingRight ? 1 : -1;
             body.setVelocityX(dir * PLAYER_CONFIG.SLIDE_SPEED);
             this.sprite.setAlpha(0.7);
+            // Combat payoff: a slide is also a rushed reload and a tight-aim
+            // window (see getSpreadMultiplier), so it is an aggressive dodge.
+            const ws = this.scene.weapons && this.scene.weapons[this.playerId];
+            if (ws && ws.rushReload) ws.rushReload(PLAYER_CONFIG.SLIDE_RELOAD_RUSH);
+            if (this.scene.smokePuff) {
+                this.scene.smokePuff(this.sprite.x - dir * 10, this.sprite.y + 12, 3, 7);
+            }
             this.scene.time.delayedCall(PLAYER_CONFIG.SLIDE_DURATION, () => {
                 this.isSliding = false;
                 this.sprite.setAlpha(1);
             });
         }
+    }
+
+    // Aim tightness while clinging or just after a slide. Only affects this
+    // client's shot angles, which the server accepts as-is, so it works in
+    // offline and online modes alike.
+    getSpreadMultiplier() {
+        if (this.isWallClinging) return PLAYER_CONFIG.CLING_SPREAD_MULT;
+        const now = this.scene && this.scene.time ? this.scene.time.now : 0;
+        if (this.isSliding || now < this.slideBuffUntil) return PLAYER_CONFIG.SLIDE_SPREAD_MULT;
+        return 1;
     }
 
     setWeapon(key) {

@@ -100,7 +100,7 @@ export class MenuScene extends Phaser.Scene {
             'CONTROLS:',
             'WASD - Move    |    MOUSE - Aim & Shoot',
             'R - Reload    |    RIGHT CLICK - Grapple Hook    |    SPACE - Jump',
-            'SHIFT - Slide    |    Q - Wall Cling    |    1-4 - Switch Weapons    |    M - Sound',
+            'SHIFT - Slide    |    Q - Wall Cling    |    1-4 - Switch Weapons    |    B - Scrap Bench    |    M - Sound',
         ].join('\n'), controlsStyle).setOrigin(0.5);
 
         this.add.text(cx, GAME_CONFIG.HEIGHT - 20, 'v0.1.0 - Prototype', {
