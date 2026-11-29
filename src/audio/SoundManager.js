@@ -222,6 +222,29 @@ export class SoundManager {
         });
     }
 
+    // Sharp tick when your bullet lands on an enemy.
+    hitmarker() {
+        if (!this.sfxEnabled || !this.ctx) return;
+        const t0 = this.ctx.currentTime;
+        const { osc, gain } = this._osc('square', 1500, t0, 0.035, 0.1, 900);
+        this._env(gain, t0, 0.001, 0.035, 0.1);
+        osc.connect(gain); gain.connect(this.sfxGain);
+        osc.start(t0); osc.stop(t0 + 0.04);
+    }
+
+    // Two-note confirmation when you score a kill.
+    killConfirm() {
+        if (!this.sfxEnabled || !this.ctx) return;
+        const t0 = this.ctx.currentTime;
+        [[700, 0, 0.07], [1050, 0.07, 0.11]].forEach(([freq, off, dur]) => {
+            const t = t0 + off;
+            const { osc, gain } = this._osc('triangle', freq, t, dur, 0.16);
+            this._env(gain, t, 0.004, dur, 0.16);
+            osc.connect(gain); gain.connect(this.sfxGain);
+            osc.start(t); osc.stop(t + dur + 0.01);
+        });
+    }
+
     wallCling() {
         if (!this.sfxEnabled || !this.ctx) return;
         const t0 = this.ctx.currentTime;

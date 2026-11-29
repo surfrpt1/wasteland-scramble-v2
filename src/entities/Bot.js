@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { Player } from './Player.js';
-import { PLAYER_CONFIG } from '../utils/constants.js';
+import { GRAPPLE_CONFIG } from '../utils/constants.js';
 
 export class Bot extends Player {
     constructor(scene, x, y, playerId) {
@@ -15,6 +15,7 @@ export class Bot extends Player {
         this.forceJump = false;
         this.strafeDir = 1;
         this.decisionTimer = 0;
+        this.pickupTarget = null;
         this.aim = { x: x + 100, y: y };
     }
 
@@ -25,10 +26,16 @@ export class Bot extends Player {
     }
 
     aiUpdate(time) {
-        // Bots always target the human player (player 0)
-        const human = this.scene.players[0];
-        if (!human || !human.isAlive) return;
-        const target = human;
+        // Fight the nearest living enemy - not just the human. In a populated
+        // FFA that means bots brawl with each other too, and the player isn't
+        // the default punching bag.
+        const target = this.findTarget();
+        if (!target) {
+            this.targetPlayer = null;
+            this.currentMove = 0;
+            return;
+        }
+        this.targetPlayer = target;
 
         const body = this.sprite.body;
         const onGround = body.blocked.down || body.touching.down;
@@ -37,11 +44,10 @@ export class Bot extends Player {
         const nearestDist = Phaser.Math.Distance.Between(
             this.sprite.x, this.sprite.y, target.sprite.x, target.sprite.y
         );
-        this.targetPlayer = target;
 
-        // Aim at human player with small error
+        // Aim at the target with a little jitter so bots miss sometimes
         this.aim = {
-            x: target.sprite.x + (Math.random() - 0.5) * 40,
+            x: target.sprite.x + (Math.random() - 0.5) * 30,
             y: target.sprite.y - 8,
         };
 
@@ -56,18 +62,31 @@ export class Bot extends Player {
         if (this.decisionTimer <= 0) {
             this.decisionTimer = 60 + Math.random() * 180;
 
-            if (nearestDist > 360) {
-                // Approach
-                this.moveDir = dx > 0 ? 1 : -1;
+            const pickup = this.health < 40 ? this.findHealthPickup() : null;
+            if (pickup) {
+                // Hurt: run for the nearest health kit instead of trading shots.
+                this.moveDir = pickup.x > this.sprite.x ? 1 : -1;
                 this.strafeDir = 0;
-            } else if (nearestDist < 160) {
-                // Retreat / strafe away
-                this.moveDir = dx > 0 ? -1 : 1;
-                this.strafeDir = 0;
+                this.pickupTarget = pickup;
             } else {
-                // In combat band: strafe side to side
-                if (Math.random() < 0.5) this.strafeDir = (Math.random() < 0.5 ? 1 : -1) * (dx >= 0 ? 1 : -1);
-                this.moveDir = 0;
+                this.pickupTarget = null;
+                if (nearestDist > 360) {
+                    this.moveDir = dx > 0 ? 1 : -1;
+                    this.strafeDir = 0;
+                } else if (nearestDist < 160) {
+                    this.moveDir = dx > 0 ? -1 : 1;
+                    this.strafeDir = 0;
+                } else {
+                    if (Math.random() < 0.5) this.strafeDir = (Math.random() < 0.5 ? 1 : -1) * (dx >= 0 ? 1 : -1);
+                    this.moveDir = 0;
+                }
+            }
+
+            // Occasional grapple toward an elevated target for vertical play.
+            const targetAbove = dy < -120;
+            if (targetAbove && nearestDist > 140 && nearestDist < GRAPPLE_CONFIG.MAX_DISTANCE &&
+                this.canGrapple && !this.grappleActive && Math.random() < 0.45) {
+                this.fireGrapple(target.sprite.x, target.sprite.y - 30);
             }
         }
 
@@ -79,10 +98,12 @@ export class Bot extends Player {
 
         this.currentMove = effMove;
 
-        // Jump: when target above, or stuck, or occasionally
+        // Jump: when target or pickup above, or stuck, or occasionally
         const targetAbove = dy < -45;
+        const pickupAbove = this.pickupTarget && this.pickupTarget.y < this.sprite.y - 40;
         const shouldJump = onGround && (
             (targetAbove && nearestDist < 400) ||
+            pickupAbove ||
             this.stuckTimer > 300 ||
             (nearestDist > 200 && Math.random() < 0.05)
         );
@@ -90,6 +111,31 @@ export class Bot extends Player {
             this.jumpCooldown = time + 260;
             this.forceJump = true;
         }
+    }
+
+    findTarget() {
+        let best = null;
+        let bestDist = Infinity;
+        for (const p of this.scene.players) {
+            if (p === this || !p.isAlive) continue;
+            const d = Phaser.Math.Distance.Between(
+                this.sprite.x, this.sprite.y, p.sprite.x, p.sprite.y
+            );
+            if (d < bestDist) { bestDist = d; best = p; }
+        }
+        return best;
+    }
+
+    findHealthPickup() {
+        if (!this.scene.pickups) return null;
+        let best = null;
+        let bestDist = 700;
+        for (const p of this.scene.pickups.getChildren()) {
+            if (!p.active || p.pickupType !== 'health') continue;
+            const d = Phaser.Math.Distance.Between(this.sprite.x, this.sprite.y, p.x, p.y);
+            if (d < bestDist) { bestDist = d; best = p; }
+        }
+        return best;
     }
 
     fakeCursors(time) {

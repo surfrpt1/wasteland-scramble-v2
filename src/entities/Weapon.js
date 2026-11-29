@@ -105,6 +105,7 @@ export class WeaponSystem {
         const muzzle = 22;
         const sx = x + Math.cos(finalAngle) * muzzle;
         const sy = y + Math.sin(finalAngle) * muzzle;
+        if (this.scene.spawnMuzzleFlash) this.scene.spawnMuzzleFlash(sx, sy, finalAngle, cfg);
 
         let inheritX = 0;
         let inheritY = 0;
@@ -137,6 +138,7 @@ export class WeaponSystem {
             // mirrors the server's skip grace (server.mjs).
             bullet.born = this.scene.time.now;
             bullet.skip = bullet.explosive ? 2 : 0;
+            bullet.weaponKey = this.currentWeapon;
 
             // Explosive projectiles (Pipe Bomb) now explode when their lifetime expires,
             // so they don't disappear mid-air. They also explode on contact with surfaces/players.
@@ -188,6 +190,7 @@ export class WeaponSystem {
         const muzzle = 22;
         const sx = x + Math.cos(finalAngle) * muzzle;
         const sy = y + Math.sin(finalAngle) * muzzle;
+        if (this.scene.spawnMuzzleFlash) this.scene.spawnMuzzleFlash(sx, sy, finalAngle, cfg);
 
         const bullet = this.remoteProjectiles.get(sx, sy, 'bullet');
         if (bullet) {
@@ -244,6 +247,25 @@ export class WeaponSystem {
             duration: 300,
             onComplete: () => explosion.destroy(),
         });
+
+        // Spark spray, smoke column, expanding shockwave ring and a
+        // distance-scaled camera kick sell the blast radius.
+        if (this.scene.sparkBurst) this.scene.sparkBurst(x, y, 0xffaa44, 18);
+        if (this.scene.smokePuff) this.scene.smokePuff(x, y, 6, radius * 0.16);
+        const ring = this.scene.add.circle(x, y, 8)
+            .setStrokeStyle(3, 0xffcc66, 0.9)
+            .setDepth(14);
+        this.scene.tweens.add({
+            targets: ring,
+            radius: radius,
+            alpha: 0,
+            duration: 320,
+            ease: 'Cubic.easeOut',
+            onComplete: () => ring.destroy(),
+        });
+        const cam = this.scene.cameras.main;
+        const camDist = Phaser.Math.Distance.Between(x, y, cam.midPoint.x, cam.midPoint.y);
+        if (camDist < 800) cam.shake(180, 0.004 + 0.007 * (1 - camDist / 800));
 
         for (let idx = 0; idx < this.scene.players.length; idx++) {
             const player = this.scene.players[idx];

@@ -44,11 +44,6 @@ export class MenuScene extends Phaser.Scene {
         const savedName = localStorage.getItem('ws_player_name') || 'Player';
 
         // Create DOM input element
-        const canvas = this.sys.game.canvas;
-        const rect = canvas.getBoundingClientRect();
-        const scaleX = rect.width / GAME_CONFIG.WIDTH;
-        const scaleY = rect.height / GAME_CONFIG.HEIGHT;
-
         this.nameInputElement = document.createElement('input');
         this.nameInputElement.type = 'text';
         this.nameInputElement.value = savedName;
@@ -79,7 +74,7 @@ export class MenuScene extends Phaser.Scene {
         this.scale.on('resize', this.resizeHandler);
 
         // Buttons
-        this.createButton(cx, cy + 110, 'LOCAL BATTLE', () => {
+        this.createButton(cx, cy + 110, 'LOCAL FFA (VS BOTS)', () => {
             this.saveName();
             this.scene.start('GameScene', { mode: 'ffa', gameDuration: 600 });
         });
@@ -114,16 +109,37 @@ export class MenuScene extends Phaser.Scene {
             color: '#443322',
         }).setOrigin(0.5);
 
-        // Sound toggle button (top-left; persists across the session via registry)
-        this.soundOn = this.registry.get('soundEnabled') !== false;
+        // Sound toggle button (top-left; persisted to localStorage)
+        const savedSound = localStorage.getItem('ws_sound_on');
+        this.soundOn = savedSound === null ? true : savedSound === '1';
+        this.registry.set('soundEnabled', this.soundOn);
         if (this.sound) { this.sound.enabled = this.soundOn; this.sound.setMaster(this.soundOn); }
-        this.createToggleButton(24, 24, this.soundOn, (label, isOn) => {
+        this.createToggleButton(82, 24, this.soundOn, (label, isOn) => {
             this.soundOn = isOn;
             this.registry.set('soundEnabled', isOn);
+            localStorage.setItem('ws_sound_on', isOn ? '1' : '0');
             if (this.sound) { this.sound.enabled = isOn; this.sound.setMaster(isOn); }
             label.setText(isOn ? 'SOUND: ON' : 'SOUND: OFF');
             label.setColor(isOn ? '#aaffaa' : '#ff6666');
         });
+
+        // Fullscreen toggle (top-right)
+        const fsAvailable = this.scale.fullscreen && this.scale.fullscreen.available;
+        if (fsAvailable) {
+            const fsLabel = this.add.text(GAME_CONFIG.WIDTH - 24, 24, 'FULLSCREEN', {
+                fontSize: '14px', fontFamily: 'monospace', color: '#ccaa44',
+                backgroundColor: '#2a1a10dd', padding: { x: 10, y: 8 },
+            }).setOrigin(1, 0.5).setInteractive({ useHandCursor: true });
+            const updateFsLabel = () => {
+                fsLabel.setText(this.scale.isFullscreen ? 'EXIT FULLSCREEN' : 'FULLSCREEN');
+            };
+            fsLabel.on('pointerdown', () => {
+                if (this.sound) this.sound.click();
+                if (this.scale.isFullscreen) this.scale.stopFullscreen();
+                else this.scale.startFullscreen();
+            });
+            this.scale.on('fullscreenchange', updateFsLabel);
+        }
 
         // Store initial name in registry
         this.registry.set('playerName', savedName);

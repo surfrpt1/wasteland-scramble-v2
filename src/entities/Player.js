@@ -15,6 +15,11 @@ export class Player {
         this.isSliding = false;
         this.facingRight = true;
         this.lastJumpState = false;
+        this.prevJumpDown = false;
+        this.prevUpDown = false;
+        this.lastGroundedAt = 0;
+        this.jumpBufferedUntil = 0;
+        this.spawnShieldUntil = 0;
         this.hp = PLAYER_CONFIG.MAX_HEALTH;
 
         // Character sprite - generated per player
@@ -61,11 +66,16 @@ export class Player {
             wallCling: !!(cursors && cursors.wallCling && cursors.wallCling.isDown),
             slide: !!(cursors && cursors.slide && cursors.slide.isDown),
         };
-        // Jump edge detection (fires once per press)
+        // Jump edge detection (fires once per press). Works for real keyboard
+        // keys AND bots' synthetic cursor objects, which only expose isDown.
         let jumpEdge = !!(ctl && ctl.jump);
         if (cursors) {
-            if (Phaser.Input.Keyboard.JustDown(cursors.up)) jumpEdge = true;
-            if (Phaser.Input.Keyboard.JustDown(cursors.jump)) jumpEdge = true;
+            const jumpDownNow = !!(cursors.jump && cursors.jump.isDown);
+            const upDownNow = !!(cursors.up && cursors.up.isDown);
+            if (jumpDownNow && !this.prevJumpDown) jumpEdge = true;
+            if (upDownNow && !this.prevUpDown) jumpEdge = true;
+            this.prevJumpDown = jumpDownNow;
+            this.prevUpDown = upDownNow;
         }
         const jumpHeld = !!(ctl && ctl.jumpHeld) || !!(cursors && cursors.jump && cursors.jump.isDown);
 
@@ -83,6 +93,7 @@ export class Player {
 
         const body = this.sprite.body;
         const onGround = body.blocked.down || body.touching.down;
+        if (onGround) this.lastGroundedAt = time;
         const speed = PLAYER_CONFIG.SPEED * (onGround ? 1 : 0.85);
 
         if (this.grappleActive && this.grapplePoint) {
@@ -118,19 +129,23 @@ export class Player {
             body.setVelocityX(body.velocity.x * 0.8);
         }
 
-        // Jump (jumpEdge fires once per press, jumpHeld stays true while held)
-        if (jumpEdge) {
-            if (onGround || this.isWallClinging) {
-                let jf = PLAYER_CONFIG.JUMP_FORCE;
-                if (this.isWallClinging) {
-                    const wallDir = body.blocked.left ? 1 : -1;
-                    body.setVelocityX(wallDir * PLAYER_CONFIG.SPEED * 1.5);
-                    body.setAllowGravity(true);
-                    this.isWallClinging = false;
-                }
-                body.setVelocityY(jf);
-                if (this.audio) this.audio.jump();
+        // Jump with input buffering (press just before landing still jumps)
+        // and coyote time (a jump just after walking off a ledge still fires).
+        if (jumpEdge) this.jumpBufferedUntil = time + PLAYER_CONFIG.JUMP_BUFFER_MS;
+        const canJump = onGround || this.isWallClinging ||
+            (time - this.lastGroundedAt <= PLAYER_CONFIG.COYOTE_MS);
+        const wantsJump = this.jumpBufferedUntil && time <= this.jumpBufferedUntil;
+        if (wantsJump && canJump) {
+            this.jumpBufferedUntil = 0;
+            let jf = PLAYER_CONFIG.JUMP_FORCE;
+            if (this.isWallClinging) {
+                const wallDir = body.blocked.left ? 1 : -1;
+                body.setVelocityX(wallDir * PLAYER_CONFIG.SPEED * 1.5);
+                body.setAllowGravity(true);
+                this.isWallClinging = false;
             }
+            body.setVelocityY(jf);
+            if (this.audio) this.audio.jump();
         }
     }
 
@@ -286,13 +301,44 @@ export class Player {
 
     takeDamage(amount) {
         if (!this.isAlive) return;
+        if (this.scene.time.now < this.spawnShieldUntil) return;
         this.health -= amount;
         this.sprite.setTint(0xff5555);
-        if (this.audio) this.audio.hurt();
+        // Only the human's hurt sound plays; bots take silent damage so the
+        // audio mix doesn't turn into a wall of noise in a busy firefight.
+        const isLocal = this.scene.players && this.scene.players[0] === this;
+        if (isLocal) {
+            if (this.audio) this.audio.hurt();
+            if (this.scene.flashDamage) this.scene.flashDamage();
+        }
         this.scene.time.delayedCall(100, () => {
             if (this.sprite.active) this.sprite.clearTint();
         });
         if (this.health <= 0) this.die('combat');
+    }
+
+    // Radiation bypasses the normal damage tint/sound (it would fire every
+    // frame); the HUD rad meter is the feedback channel instead.
+    applyRadiation(amount) {
+        if (!this.isAlive || amount <= 0) return;
+        this.health -= amount;
+        if (this.health <= 0) this.die('radiation');
+    }
+
+    activateSpawnShield() {
+        this.spawnShieldUntil = this.scene.time.now + PLAYER_CONFIG.SPAWN_SHIELD_MS;
+        if (!this.sprite || !this.sprite.active) return;
+        this.sprite.setAlpha(0.55);
+        this.scene.tweens.add({
+            targets: this.sprite,
+            alpha: 1,
+            duration: 130,
+            yoyo: true,
+            repeat: 4,
+            onComplete: () => {
+                if (this.sprite && this.sprite.active) this.sprite.setAlpha(1);
+            },
+        });
     }
 
     die(cause) {
@@ -305,22 +351,49 @@ export class Player {
         this.hpBar.clear();
         if (this.audio) this.audio.death();
         this.scene.events.emit('playerDied', this, cause);
-        this.scene.time.delayedCall(3000, () => this.respawn());
+        // Once the match is over, deaths are final (no respawn under the
+        // rankings overlay).
+        this.scene.time.delayedCall(3000, () => {
+            if (!this.scene.matchOver) this.respawn();
+        });
     }
 
     respawn() {
+        if (this.scene.matchOver) return;
         const spawns = this.scene.mapData.spawnPoints;
-        const s = spawns[Math.floor(Math.random() * spawns.length)];
+
+        // Prefer the spawn point farthest from living enemies so you don't
+        // respawn inside someone's crosshair.
+        const enemies = (this.scene.players || []).filter((p) => p !== this && p.isAlive);
+        if (this.scene.remotes) {
+            for (const rp of this.scene.remotes.values()) {
+                if (rp.alive && rp.sprite) enemies.push(rp);
+            }
+        }
+        let spawn = spawns[0];
+        let bestScore = -1;
+        for (const s of spawns) {
+            let minDist = Infinity;
+            for (const e of enemies) {
+                const d = Phaser.Math.Distance.Between(s.x, s.y, e.sprite.x, e.sprite.y);
+                if (d < minDist) minDist = d;
+            }
+            const score = (minDist === Infinity ? 5000 : minDist) + Math.random() * 40;
+            if (score > bestScore) { bestScore = score; spawn = s; }
+        }
+
         this.health = PLAYER_CONFIG.MAX_HEALTH;
         this.radExposure = 0;
         this.isAlive = true;
         this.sprite.body.enable = true;
         this.sprite.clearTint();
-        this.sprite.setPosition(s.x, s.y);
+        this.sprite.setAlpha(1);
+        this.sprite.setPosition(spawn.x, spawn.y);
         this.sprite.body.setVelocity(0, 0);
         this.weaponSprite.setVisible(true);
         this.releaseGrapple();
-        this.scene.events.emit('playerRespawned', this, s.x, s.y);
+        this.activateSpawnShield();
+        this.scene.events.emit('playerRespawned', this, spawn.x, spawn.y);
     }
 
     destroy() {

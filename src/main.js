@@ -59,3 +59,6 @@ window.addEventListener('pointerdown', unlock);
 window.addEventListener('keydown', unlock);
 
 export default game;
+
+// Dev-only handle for smoke tests / console debugging (stripped from builds).
+if (import.meta.env.DEV) window.__wsGame = game;

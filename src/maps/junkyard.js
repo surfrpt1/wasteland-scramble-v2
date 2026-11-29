@@ -143,7 +143,7 @@ export function buildMap(scene, mapData) {
     for (const p of mapData.platforms) {
         let tileKey = 'ground';
         if (p.type === 'grass') tileKey = 'ground_grass';
-        else if (p.type === 'stone') tileKey = 'ground_grass';
+        else if (p.type === 'stone') tileKey = 'ground_stone';
 
         if (tileKey) {
             for (let dx = 0; dx < p.w; dx++) {
@@ -228,20 +228,26 @@ export function buildRadZones(scene, mapData) {
     return zones;
 }
 
-export function buildPickups(scene, mapData) {
+export function buildPickups(scene, mapData, opts = {}) {
     const pickups = scene.physics.add.staticGroup();
 
-    // Fixed pickups (health + weapon crates) always present.
-    for (const p of mapData.pickups) {
+    // Fixed pickups (health + weapon crates) always present. They get stable
+    // ids so the server can authoritatively track who grabbed which crate.
+    mapData.pickups.forEach((p, i) => {
         const tex = p.type === 'health' ? 'health_pack' : 'weapon_pickup';
         const halfH = TEXTURE_HALF_HEIGHTS[tex] || 7;
         const py = surfaceTopAt(mapData, p.x) - halfH;
         const pickup = pickups.create(p.x, py, tex);
         pickup.pickupType = p.type;
         pickup.weapon = p.weapon || null;
+        pickup.pickupId = 'p' + i;
         pickup.refreshBody();
         bob(pickup, py);
-    }
+    });
+
+    // Online uses ONLY the fixed, deterministic pickups: random spawns differ
+    // per client and could never be kept in sync across players.
+    if (opts.online) return pickups;
 
     // Random health + weapon pickups: pick a shuffled subset of the spawn spots,
     // then alternate health kits and weapon crates across them for variety.
@@ -259,6 +265,7 @@ export function buildPickups(scene, mapData) {
             const pickup = pickups.create(x, py, tex);
             pickup.pickupType = weapon ? 'weapon' : 'health';
             pickup.weapon = weapon ? singleWeapon : null;
+            pickup.pickupId = 'r' + i;
             pickup.refreshBody();
             bob(pickup, py);
         }

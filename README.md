@@ -12,15 +12,22 @@ multiplayer. Play it straight in your browser — no download needed.
 
 - **Grapple Hook Movement** - Zip and swing across ruined landscapes
 - **Scrap Weapons** - Nail guns, acid sprayers, pipe rifles, and more
-- **Radiation Zones** - Dynamic map hazards that shift gameplay
+- **Radiation Zones & Storms** - Stand in green zones to build exposure; periodic rad storms
+  raise exposure across the whole map. Exposure ramps damage and decays when you retreat
 - **Wall Cling** - Stick to walls for ambushes and strategic positioning
 - **Authoritative Multiplayer** - Host rounds with a kill limit and time limit, player names,
-  live kill feed, and match rankings
-- **Practice vs Bots** - Hone your skills against AI raiders before going online
-- **Local Battle** - Jump straight into an offline FFA match
+  live kill feed, and match rankings. Bullets, HP, radiation, pickups and respawns are all
+  decided by the server
+- **Practice vs Bots** - Hone your skills against 3 AI raiders before going online
+- **Local FFA vs Bots** - Jump straight into an offline free-for-all against 5 AI raiders
+- **Hit Feedback** - Hit markers, a confirmation chime on kills, and a stacked kill feed
+- **Battlefield Juice** - Layered parallax ruins, muzzle flashes, bullet tracers, impact
+  sparks, explosion shockwaves with camera shake, and rad storms full of drifting motes
+- **Spawn Protection** - 1.5s of damage immunity after every respawn; respawns are validated
+- **Pause Menu** - `ESC` freezes the action (offline) with resume / quit-to-menu options
 - **Procedural Audio** - Every sound effect and the menu theme are synthesized on the fly with
   the Web Audio API (no audio files to download); press `M` to mute
-- **Cross-Platform** - Desktop and mobile, right in the browser
+- **Cross-Platform** - Desktop and mobile touch controls, right in the browser
 
 ## Controls
 
@@ -34,6 +41,7 @@ multiplayer. Play it straight in your browser — no download needed.
 | Slide           | Shift        |
 | Wall Cling      | Q            |
 | Switch Weapon   | 1-4          |
+| Pause           | ESC          |
 | Toggle Sound    | M            |
 
 ## Deployment (Railway)
@@ -119,6 +127,7 @@ Output goes to the `dist/` folder.
 - [x] First map (Junkyard)
 - [x] Bot AI (practice mode)
 - [x] Multiplayer (rooms, kill limit, time limit, rankings)
+- [x] Local FFA vs bots, radiation exposure/rad storms, server-authoritative pickups
 - [x] Procedural audio
 - [ ] Mobile builds (APK + iOS)
 - [ ] Additional maps and modes

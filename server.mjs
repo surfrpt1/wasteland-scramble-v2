@@ -9,7 +9,7 @@ import { readFile } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Server as SocketServer } from 'socket.io';
-import { buildColliders, segRectHit } from './server_map.mjs';
+import { buildColliders, segRectHit, inRadZone, SPAWN_POINTS, FIXED_PICKUPS } from './server_map.mjs';
 
 const PORT = process.env.PORT || 3001;
 const ROOT = fileURLToPath(new URL('./dist', import.meta.url));
@@ -28,14 +28,50 @@ const WORLD_W = 80 * 32;         // map width in px
 const WORLD_H = 30 * 32;         // map height in px
 const COUNTDOWN_SECONDS = 5;     // countdown before game starts
 
+// Radiation mirror of RAD_CONFIG in src/utils/constants.js. The client applies
+// the same model locally for responsiveness; the server is authoritative.
+const RAD = {
+    damagePerSecond: 6,
+    exposureRate: 45,
+    decay: 25,
+    max: 100,
+    stormInterval: 30,
+    stormDuration: 10,
+    stormMultiplier: 2,
+};
+
+// Respawn / pickup rules (mirrored with the client where relevant).
+const SPAWN_SHIELD_MS = 1500;      // damage immunity right after respawn
+const RESPAWN_COOLDOWN_MS = 2500;  // client waits 3s before asking; allow slack
+const RESPAWN_PROXIMITY = 100;     // must respawn near one of the map's spawn points
+const PICKUP_HEAL = 30;            // health crate restores 30 HP
+const PICKUP_RESPAWN = { health: 12000, weapon: 18000 };
+const PICKUP_REACH_X = 70;         // max horizontal distance to grab a crate
+const PICKUP_REACH_Y = 140;        // max vertical distance (generous for platforms)
+
+function isStormActive(gameStartTime, now = Date.now()) {
+    if (!gameStartTime) return false;
+    const elapsed = (now - gameStartTime) / 1000;
+    if (elapsed <= 0) return false;
+    // Storms land at the END of each cycle (20s calm, 10s storm) so a match
+    // never starts inside one. Must stay in lockstep with the client formula.
+    return (elapsed % RAD.stormInterval) >= (RAD.stormInterval - RAD.stormDuration);
+}
+
 // Solid geometry for bullet/wall collision (mirrors the client map).
 const COLLIDERS = buildColliders();
 const WEAPONS = {
-    SCRAP_RIFLE: { damage: 12, fireRate: 300, speed: 800, lifetime: 1800, spread: 0.05, explosive: false, radius: 0 },
-    NAIL_GUN:    { damage: 5,  fireRate: 100, speed: 1000, lifetime: 1100, spread: 0.12, explosive: false, radius: 0 },
-    PIPE_BOMB:   { damage: 80, fireRate: 1500, speed: 400, lifetime: 8000, spread: 0,    explosive: true,  radius: 80 },
-    ACID_SPRAYER:{ damage: 3,  fireRate: 50,  speed: 500,  lifetime: 700,  spread: 0.3,  explosive: false, radius: 0 },
+    SCRAP_RIFLE: { damage: 13, fireRate: 300, speed: 800, lifetime: 2000, spread: 0.05, explosive: false, radius: 0 },
+    NAIL_GUN:    { damage: 6,  fireRate: 110, speed: 1000, lifetime: 1300, spread: 0.12, explosive: false, radius: 0 },
+    PIPE_BOMB:   { damage: 75, fireRate: 1500, speed: 400, lifetime: 8000, spread: 0,    explosive: true,  radius: 90 },
+    ACID_SPRAYER:{ damage: 3,  fireRate: 65,  speed: 500,  lifetime: 900,  spread: 0.32, explosive: false, radius: 0 },
 };
+
+function freshPickups() {
+    const map = new Map();
+    for (const p of FIXED_PICKUPS) map.set(p.id, { ...p, availableAt: 0 });
+    return map;
+}
 
 const MIME = {
     '.html': 'text/html', '.js': 'application/javascript', '.css': 'text/css',
@@ -133,7 +169,13 @@ function hpSnapshot(roomName) {
     const out = [];
     for (const id of room.clients) {
         const hp = room.hp.get(id);
-        if (hp) out.push({ id, playerIndex: room.playerIndex.get(id), hp: hp.hp, alive: hp.alive });
+        if (hp) out.push({
+            id,
+            playerIndex: room.playerIndex.get(id),
+            hp: hp.hp,
+            alive: hp.alive,
+            rad: Math.round(hp.exposure || 0),
+        });
     }
     return out;
 }
@@ -229,6 +271,7 @@ io.on('connection', (socket) => {
             state: new Map(),
             hp: new Map(),
             bullets: [],
+            pickups: freshPickups(),
             names: new Map(),
             host: null,
             gameState: 'waiting',
@@ -243,7 +286,10 @@ io.on('connection', (socket) => {
         if (!room.playerIndex.has(socket.id)) {
             room.playerIndex.set(socket.id, playerIndexFor(room));
             room.scores.set(socket.id, 0);
-            room.hp.set(socket.id, { hp: MAX_HEALTH, alive: true, lastFire: 0 });
+            room.hp.set(socket.id, {
+                hp: MAX_HEALTH, alive: true, lastFire: 0,
+                exposure: 0, deadAt: 0, shieldUntil: 0,
+            });
             room.state.set(socket.id, null);
             room.names.set(socket.id, `P${room.playerIndex.get(socket.id) + 1}`);
         }
@@ -267,6 +313,13 @@ io.on('connection', (socket) => {
                 });
             }
         }
+        // Crates currently on cooldown, so a mid-match joiner sees the same
+        // world state as everyone else instead of stale pickups.
+        const pickupsTaken = [];
+        const now = Date.now();
+        for (const p of room.pickups.values()) {
+            if (p.availableAt > now) pickupsTaken.push({ id: p.id, remainingMs: p.availableAt - now });
+        }
         socket.emit('match-joined', {
             room: clean,
             playerIndex: room.playerIndex.get(socket.id),
@@ -278,6 +331,8 @@ io.on('connection', (socket) => {
             host: room.host,
             gameState: room.gameState,
             gameDuration: room.gameDuration,
+            gameStartTime: room.gameStartTime,
+            pickupsTaken,
         });
         if (cb) cb({ ok: 1, room: clean });
         console.log(`   joined room "${clean}" as P${room.playerIndex.get(socket.id)} (${room.clients.size} players)`);
@@ -389,16 +444,61 @@ io.on('connection', (socket) => {
     socket.on('player-respawn', (data) => {
         const roomName = roomOf(socket.id);
         const room = roomName && rooms.get(roomName);
-        if (!room) return;
+        if (!room || room.gameState !== 'playing') return;
         const hp = room.hp.get(socket.id);
-        if (hp) { hp.hp = MAX_HEALTH; hp.alive = true; }
-        if (data && Number.isFinite(Number(data.x)) && Number.isFinite(Number(data.y))) {
-            const prev = room.state.get(socket.id);
-            room.state.set(socket.id, {
-                ...(prev || {}),
-                x: Number(data.x), y: Number(data.y),
-            });
+        if (!hp || hp.alive) return;
+        const now = Date.now();
+        // Anti-cheat: no instant respawns right after dying.
+        if (hp.deadAt && now - hp.deadAt < RESPAWN_COOLDOWN_MS) return;
+        const x = Number(data && data.x);
+        const y = Number(data && data.y);
+        if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+        // Anti-cheat: respawns must land on one of the map's spawn points, not
+        // wherever the client claims (no teleporting across the map on death).
+        const nearSpawn = SPAWN_POINTS.some((s) => Math.hypot(x - s.x, y - s.y) <= RESPAWN_PROXIMITY);
+        if (!nearSpawn) return;
+
+        hp.hp = MAX_HEALTH;
+        hp.alive = true;
+        hp.exposure = 0;
+        hp.deadAt = 0;
+        hp.shieldUntil = now + SPAWN_SHIELD_MS;
+        const prev = room.state.get(socket.id);
+        room.state.set(socket.id, { ...(prev || {}), x, y });
+        broadcastHP(roomName);
+    });
+
+    // Authoritative pickups: distance-checked, one grab per cooldown, broadcast
+    // so every client hides the crate simultaneously. Health heals here; weapon
+    // pickups are applied client-side by the confirming player (and reflected
+    // back through their normal player-state weapon field).
+    socket.on('pickup-take', (data) => {
+        const roomName = roomOf(socket.id);
+        const room = roomName && rooms.get(roomName);
+        if (!room || room.gameState !== 'playing') return;
+        const id = data && typeof data.id === 'string' ? data.id : null;
+        if (!id) return;
+        const pickup = room.pickups.get(id);
+        if (!pickup) return;
+        const now = Date.now();
+        if (pickup.availableAt > now) return;
+        const hp = room.hp.get(socket.id);
+        const st = room.state.get(socket.id);
+        if (!hp || !hp.alive || !st) return;
+        if (Math.abs(st.x - pickup.x) > PICKUP_REACH_X ||
+            Math.abs(st.y - pickup.y) > PICKUP_REACH_Y) return;
+
+        const respawnMs = PICKUP_RESPAWN[pickup.type] || 12000;
+        pickup.availableAt = now + respawnMs;
+        if (pickup.type === 'health') {
+            hp.hp = Math.min(MAX_HEALTH, hp.hp + PICKUP_HEAL);
         }
+        emitRoom(roomName, 'pickup-taken', {
+            id,
+            by: socket.id,
+            weapon: pickup.type === 'weapon' ? pickup.weapon : null,
+            respawnMs,
+        });
         broadcastHP(roomName);
     });
 
@@ -467,6 +567,34 @@ setInterval(() => {
                 endMatch(roomName, room, winnerId);
                 continue;
             }
+        }
+
+        // --- Radiation exposure & rad storms (server-authoritative) ---
+        {
+            const now = Date.now();
+            const storm = isStormActive(room.gameStartTime, now);
+            let radChanged = false;
+            for (const [id, st] of room.state) {
+                if (!st) continue;
+                const hp = room.hp.get(id);
+                if (!hp || !hp.alive) continue;
+                const prev = hp.exposure || 0;
+                if (inRadZone(st.x, st.y) || storm) {
+                    hp.exposure = Math.min(
+                        RAD.max,
+                        prev + RAD.exposureRate * (storm ? RAD.stormMultiplier : 1) * dt
+                    );
+                } else {
+                    hp.exposure = Math.max(0, prev - RAD.decay * dt);
+                }
+                if (hp.exposure > 0) {
+                    // Damage ramps with exposure: 50% at zero up to 100% at max.
+                    const severity = 0.5 + 0.5 * (hp.exposure / RAD.max);
+                    applyDamage(room, roomName, id, null, RAD.damagePerSecond * severity * dt, false);
+                }
+                if (Math.abs((hp.exposure || 0) - prev) > 0.01) radChanged = true;
+            }
+            if (radChanged) broadcastHP(roomName);
         }
 
         // --- Server-authoritative player-vs-player body separation ---
@@ -654,13 +782,18 @@ function hitSomething(room, roomName, b, best) {
     }
 }
 
-function applyDamage(room, roomName, victimId, attackerId, dmg) {
+function applyDamage(room, roomName, victimId, attackerId, dmg, broadcast = true) {
     const hp = room.hp.get(victimId);
     if (!hp || !hp.alive) return;
+    // Spawn protection: ignore damage for a moment after respawning.
+    if (hp.shieldUntil && Date.now() < hp.shieldUntil) return;
     hp.hp -= dmg;
     if (hp.hp <= 0) {
         hp.hp = 0;
         hp.alive = false;
+        hp.exposure = 0;
+        hp.deadAt = Date.now();
+        hp.shieldUntil = 0;
         if (attackerId && attackerId !== victimId) {
             const k = (room.scores.get(attackerId) || 0) + 1;
             room.scores.set(attackerId, k);
@@ -668,10 +801,10 @@ function applyDamage(room, roomName, victimId, attackerId, dmg) {
         const killerId = attackerId === victimId ? null : attackerId;
         emitRoom(roomName, 'player-event', { id: killerId, evt: { type: 'elim', victimId, killerId } });
         broadcastScores(roomName);
-    } else {
+    } else if (broadcast) {
         emitRoom(roomName, 'fx', { type: 'hit', x: 0, y: 0 });
     }
-    broadcastHP(roomName);
+    if (broadcast) broadcastHP(roomName);
     checkWin(roomName, room);
 }
 

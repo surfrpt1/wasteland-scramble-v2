@@ -56,6 +56,26 @@ const MAP_DATA = {
         { x: 8 * T, type: 'barrel' },
         { x: 72 * T, type: 'barrel' },
     ],
+    radZones: [
+        { x: 36, y: 22, w: 8, h: 5 },
+        { x: 60, y: 9, w: 6, h: 3 },
+    ],
+    spawnPoints: [
+        { x: 6 * T, y: 26 * T },
+        { x: 40 * T, y: 26 * T },
+        { x: 74 * T, y: 26 * T },
+        { x: 20 * T, y: 16 * T },
+        { x: 60 * T, y: 16 * T },
+        { x: 40 * T, y: 5 * T },
+    ],
+    pickups: [
+        { x: 16 * T, type: 'health' },
+        { x: 40 * T, type: 'weapon', weapon: 'PIPE_BOMB' },
+        { x: 68 * T, type: 'weapon', weapon: 'ACID_SPRAYER' },
+        { x: 24 * T, type: 'health' },
+        { x: 25 * T, type: 'weapon', weapon: 'NAIL_GUN' },
+        { x: 74 * T, type: 'health' },
+    ],
 };
 
 function surfaceTopAt(x) {
@@ -69,6 +89,33 @@ function surfaceTopAt(x) {
         }
     }
     return best;
+}
+
+// Radiation zone rects in world pixels (mirrors buildRadZones in junkyard.js).
+export const RAD_ZONES = MAP_DATA.radZones.map((z) => ({
+    x: z.x * T, y: z.y * T, w: z.w * T, h: z.h * T,
+}));
+
+// Valid respawn points in world pixels (mirrors Player.respawn spawn selection).
+export const SPAWN_POINTS = MAP_DATA.spawnPoints.map((s) => ({ x: s.x, y: s.y }));
+
+// Fixed pickups with the same stable ids ('p0'...) the client assigns in
+// buildPickups, and the same grounding the client computes (half texture
+// height above the tallest platform under x).
+const PICKUP_HALF_HEIGHTS = { health: 9, weapon: 7 };
+export const FIXED_PICKUPS = MAP_DATA.pickups.map((p, i) => ({
+    id: 'p' + i,
+    type: p.type,
+    weapon: p.weapon || null,
+    x: p.x,
+    y: surfaceTopAt(p.x) - (PICKUP_HALF_HEIGHTS[p.type] || 7),
+}));
+
+export function inRadZone(x, y) {
+    for (const z of RAD_ZONES) {
+        if (x >= z.x && x <= z.x + z.w && y >= z.y && y <= z.y + z.h) return true;
+    }
+    return false;
 }
 
 export function buildColliders() {

@@ -18,6 +18,15 @@ export const PLAYER_CONFIG = {
     WALL_CLING_FALL_SPEED: 50,
     SLIDE_SPEED: 500,
     SLIDE_DURATION: 350,
+    SPAWN_SHIELD_MS: 1500,
+    COYOTE_MS: 100,
+    JUMP_BUFFER_MS: 140,
+};
+
+// How many AI raiders each local mode spawns (player 0 is always human).
+export const BOT_CONFIG = {
+    practice: 3,
+    ffa: 5,
 };
 
 export const GRAPPLE_CONFIG = {
@@ -32,7 +41,7 @@ export const GRAPPLE_CONFIG = {
 export const WEAPON_CONFIG = {
     SCRAP_RIFLE: {
         name: 'Scrap Rifle',
-        damage: 12,
+        damage: 13,
         fireRate: 300,
         bulletSpeed: 800,
         bulletLifetime: 2000,
@@ -45,8 +54,8 @@ export const WEAPON_CONFIG = {
     },
     NAIL_GUN: {
         name: 'Nail Gun',
-        damage: 5,
-        fireRate: 100,
+        damage: 6,
+        fireRate: 110,
         bulletSpeed: 1000,
         bulletLifetime: 1300,
         spread: 0.12,
@@ -58,7 +67,7 @@ export const WEAPON_CONFIG = {
     },
     PIPE_BOMB: {
         name: 'Pipe Bomb',
-        damage: 80,
+        damage: 75,
         fireRate: 1500,
         bulletSpeed: 400,
         bulletLifetime: 8000,
@@ -67,17 +76,17 @@ export const WEAPON_CONFIG = {
         recoil: 200,
         color: 0xff4400,
         explosive: true,
-        explosionRadius: 80,
+        explosionRadius: 90,
         sprite: 'weapon_pipebomb',
         reloadTime: 2500,
     },
     ACID_SPRAYER: {
         name: 'Acid Sprayer',
         damage: 3,
-        fireRate: 50,
+        fireRate: 65,
         bulletSpeed: 500,
         bulletLifetime: 900,
-        spread: 0.3,
+        spread: 0.32,
         ammo: 100,
         recoil: 10,
         color: 0x44ff44,
@@ -86,12 +95,28 @@ export const WEAPON_CONFIG = {
     },
 };
 
+// Radiation is a slow pressure mechanic: exposure builds while you stand in a
+// zone, damage scales with exposure, and periodic rad storms raise the stakes.
 export const RAD_CONFIG = {
-    DAMAGE_PER_SECOND: 5,
-    STORM_INTERVAL: 30000,
-    STORM_DURATION: 10000,
-    SAFE_ZONE_SHRINK: 0.8,
+    DAMAGE_PER_SECOND: 6,
+    EXPOSURE_RATE: 45,      // exposure points gained per second inside a zone
+    EXPOSURE_DECAY: 25,     // exposure points lost per second outside a zone
+    MAX_EXPOSURE: 100,
+    STORM_INTERVAL: 30,     // seconds between storms
+    STORM_DURATION: 10,     // seconds a storm lasts
+    STORM_MULTIPLIER: 2,
 };
+
+// True while a rad storm is scheduled, based on match start time. Shared by the
+// client and the server so both apply the same multiplier window.
+export function isStormActive(gameStartTime, now = Date.now()) {
+    if (!gameStartTime) return false;
+    const elapsed = (now - gameStartTime) / 1000;
+    if (elapsed <= 0) return false;
+    // Storms land at the END of each cycle: 20s of calm, then a 10s storm.
+    // This keeps every match from opening inside a storm (elapsed ~0).
+    return (elapsed % RAD_CONFIG.STORM_INTERVAL) >= (RAD_CONFIG.STORM_INTERVAL - RAD_CONFIG.STORM_DURATION);
+}
 
 export const COLORS = {
     BACKGROUND: 0x1a0a00,

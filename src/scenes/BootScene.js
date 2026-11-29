@@ -95,7 +95,75 @@ export class BootScene extends Phaser.Scene {
         // ============ DECORATION SPRITES ============
         this.generateDecorations(g);
 
+        // ============ COMBAT FX ============
+        this.generateFx(g);
+
         g.destroy();
+
+        this.generateOverlayTextures();
+    }
+
+    generateFx(g) {
+        // Soft white particle used for sparks and debris (tinted per effect).
+        g.clear();
+        g.fillStyle(0xffffff, 0.5);
+        g.fillRect(0, 0, 4, 4);
+        g.fillStyle(0xffffff, 1);
+        g.fillRect(1, 1, 2, 2);
+        g.generateTexture('spark', 4, 4);
+
+        // Muzzle flash - white core with irregular warm spikes.
+        g.clear();
+        g.fillStyle(0xffffff, 0.9);
+        g.fillCircle(16, 16, 4);
+        g.fillStyle(0xffdd88, 0.85);
+        for (let i = 0; i < 6; i++) {
+            const a = (i / 6) * Math.PI * 2;
+            const len = i % 2 === 0 ? 14 : 9;
+            g.fillTriangle(
+                16 + Math.cos(a) * len, 16 + Math.sin(a) * len,
+                16 + Math.cos(a + 0.35) * 5, 16 + Math.sin(a + 0.35) * 5,
+                16 + Math.cos(a - 0.35) * 5, 16 + Math.sin(a - 0.35) * 5
+            );
+        }
+        g.generateTexture('muzzle_flash', 32, 32);
+
+        // Soft smoke puff (tinted brown/grey, expanded by the emitter).
+        g.clear();
+        g.fillStyle(0xffffff, 0.10);
+        g.fillCircle(12, 12, 11);
+        g.fillStyle(0xffffff, 0.14);
+        g.fillCircle(12, 12, 8);
+        g.fillStyle(0xffffff, 0.20);
+        g.fillCircle(12, 12, 5);
+        g.generateTexture('smoke_puff', 24, 24);
+    }
+
+    // Screen-edge gradients: a dark cinematic vignette and a red damage wash.
+    generateOverlayTextures() {
+        this.makeRadialTexture('vignette', [
+            [0, 'rgba(0,0,0,0)'],
+            [0.62, 'rgba(0,0,0,0)'],
+            [1, 'rgba(8,3,0,0.62)'],
+        ]);
+        this.makeRadialTexture('damage_vignette', [
+            [0, 'rgba(255,60,30,0)'],
+            [0.55, 'rgba(255,50,20,0)'],
+            [1, 'rgba(190,26,12,0.6)'],
+        ]);
+    }
+
+    makeRadialTexture(key, stops) {
+        if (this.textures.exists(key)) return;
+        const w = 320;
+        const h = 180;
+        const tex = this.textures.createCanvas(key, w, h);
+        const ctx = tex.getContext();
+        const grd = ctx.createRadialGradient(w / 2, h / 2, h * 0.3, w / 2, h / 2, h * 1.1);
+        for (const [stop, color] of stops) grd.addColorStop(stop, color);
+        ctx.fillStyle = grd;
+        ctx.fillRect(0, 0, w, h);
+        tex.refresh();
     }
 
     generateCharacter(g, c) {
@@ -373,6 +441,33 @@ export class BootScene extends Phaser.Scene {
             g.fillCircle(3 + Math.random() * 26, 12 + Math.random() * 16, 1.5);
         }
         g.generateTexture('ground_grass', 32, 32);
+
+        // Stone ground tile - grey rock top over darker rock body
+        g.clear();
+        g.fillStyle(0x8f8f88, 1);         // lit rock top
+        g.fillRect(0, 0, 32, 6);
+        g.fillStyle(0x77776f, 1);         // rock body
+        g.fillRect(0, 6, 32, 26);
+        g.fillStyle(0xa8a89f, 1);         // top highlight edge
+        g.fillRect(0, 0, 32, 2);
+        // block seams
+        g.lineStyle(1, 0x5c5c55, 0.6);
+        g.lineBetween(0, 12, 32, 12);
+        g.lineBetween(0, 22, 32, 22);
+        g.lineBetween(11, 6, 11, 12);
+        g.lineBetween(24, 12, 24, 22);
+        g.lineBetween(8, 22, 8, 32);
+        // cracks + speckle
+        g.lineStyle(1, 0x4a4a44, 0.5);
+        g.lineBetween(4, 8, 12, 15);
+        g.lineBetween(20, 24, 28, 30);
+        g.fillStyle(0x9e9e95, 0.7);
+        for (let i = 0; i < 5; i++) {
+            g.fillRect(2 + Math.random() * 26, 8 + Math.random() * 20, 2, 2);
+        }
+        g.lineStyle(1, 0x3a3a35, 0.5);
+        g.lineBetween(0, 32, 32, 32);
+        g.generateTexture('ground_stone', 32, 32);
 
         // Loose grass tuft (decor, walkable) - fuller, taller blades
         g.clear();

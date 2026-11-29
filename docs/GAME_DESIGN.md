@@ -6,7 +6,7 @@
 
 **Genre**: 2D Side-Scrolling Arena Shooter
 **Platforms**: Web (HTML5), Android (APK), iOS
-**Players**: 2-6 (online), 1-4 (local LAN)
+**Players**: 1 human + up to 5 bots (local), 2-6 (online)
 **Engine**: Phaser 3 (web prototype) → Godot 4 (mobile builds)
 
 ## Core Pillars
@@ -32,25 +32,25 @@
 
 ### Base Movement
 - WASD for horizontal movement
-- Space/W for jump
-- Movement speed: 250 px/s
+- Space/W for jump (with 100ms coyote time + 140ms jump buffering)
+- Movement speed: 280 px/s
 
 ### Grapple Hook (Right-Click)
-- Fires a grappling line to surfaces within 350px range
-- Pulls player toward grapple point at 600 px/s
-- 500ms cooldown between uses
+- Fires a grappling line to surfaces within 500px range
+- Pulls player toward grapple point at 1200 px/s
+- 400ms cooldown between uses
 - Enables vertical traversal without jetpack
 - Can be released early by releasing right-click
 
 ### Wall Cling (Q Key)
 - Press Q while against a wall in mid-air
-- Player clings to wall for up to 1.5 seconds
+- Player clings to wall for up to 2 seconds
 - Gravity disabled during cling
 - Press jump while clinging to leap off wall
 - Enables ambush tactics and strategic positioning
 
 ### Slide (Shift Key)
-- Brief 300ms dash at 400 px/s
+- Brief 350ms dash at 500 px/s
 - Player becomes semi-transparent (phase visual)
 - Must be on ground to initiate
 - Useful for dodging and repositioning
@@ -58,22 +58,22 @@
 ## Weapon System
 
 ### Scrap Rifle (Default)
-- Balanced damage (15), moderate fire rate (300ms)
+- Balanced damage (13), moderate fire rate (300ms)
 - Low spread, 30 ammo
 - The reliable workhorse
 
 ### Nail Gun
-- Low damage (8), high fire rate (100ms)
+- Low damage (6), high fire rate (110ms)
 - Wide spread, 60 ammo
 - Spray and pray
 
 ### Pipe Bomb Launcher
-- High damage (50), slow fire rate (1500ms)
-- Explosive with 80px radius
+- High damage (75), slow fire rate (1500ms)
+- Explosive with 90px radius and falloff; you can hurt yourself with your own blast
 - Only 5 ammo - make every shot count
 
 ### Acid Sprayer
-- Very low damage (5), extreme fire rate (50ms)
+- Very low damage (3), extreme fire rate (65ms)
 - Very wide spread, 100 ammo
 - Area denial weapon
 
@@ -88,15 +88,25 @@
 - Pipe structures for wall-cling spots
 - Two radiation zones in lower areas
 
-### Radiation Zones
-- Green-tinted areas that cause damage over time
-- Damage increases with exposure duration
-- Forces players to move and avoid camping
+### Radiation Zones & Storms
+- Green-tinted zones that build **exposure** while you stand in them (45 pts/sec)
+- Exposure decays outside zones (25 pts/sec) and caps at 100
+- Damage scales with exposure (50% at zero up to 100% at max, base 6 HP/sec)
+- Every 30 seconds a 10-second **rad storm** hits the whole map at 2x exposure rate. Storms
+  land at the end of each cycle (20s of calm first), so a match never opens inside one
+- An on-screen exposure meter appears as soon as you are contaminated
 
 ### Pickups
 - Health Packs: Restore 30 HP
 - Weapon Pickups: Switch weapon and get full ammo
-- Pickups respawn after 15 seconds
+- Offline pickups respawn after 12-18s; online respawns (12s health / 18s weapon) are
+  tracked and validated by the server so every client sees them disappear together
+- Online uses a fixed, deterministic pickup layout (no random spawn differences)
+
+### Respawn
+- Dead players respawn after a 3-second delay
+- Respawns are validated server-side: only from a map spawn point, once per death
+- 1.5 seconds of spawn protection after each respawn
 
 ## Game Modes
 
@@ -105,32 +115,30 @@
 - Learn mechanics at your own pace
 - No pressure, pure practice
 
-### Scavenge FFA (Free-For-All)
-- 6 players, last one standing or most kills in 5 minutes
-- Every player for themselves
+### Local FFA vs Bots
+- 1 human + 5 AI bots in an offline free-for-all
+- Full kill feed, hit markers, radiation and storms
+- ESC opens a pause menu (resume / quit to menu)
 
-### Team Scrap
-- 3v3 team deathmatch
-- Shared team score
-- Coordination wins
+### Online FFA (Server-authoritative)
+- 2-6 players, kill limit (default 10) or time limit (5/10/15 min)
+- Bullets, HP, radiation/rad storms, pickups and respawns decided by the server
+- Highest kills at time-up wins
 
-### Zone Control
-- Capture and hold radiation-free zones
-- Points accumulate while holding zones
-- First to target score wins
-
-### Last Survivor
-- Shrinking radiation zone (battle royale style)
-- Last player alive wins
+### Planned Modes
+- Team Scrap (3v3 team deathmatch)
+- Zone Control (capture and hold radiation-free zones)
+- Last Survivor (shrinking radiation zone, battle royale style)
 
 ## Bot AI
 
 Bots use simple but effective AI:
-1. **Pathfinding**: Move toward nearest player
+1. **Targeting**: Pick the nearest living player (human or bot), not just player 1
 2. **Combat**: Shoot when within 400px range
 3. **Evasion**: Back away when too close
-4. **Grapple**: Occasionally grapple to high ground
-5. **Difficulty**: Randomized reaction times and accuracy
+4. **Pickups**: Seek the nearest health pack when below 40 HP
+5. **Grapple**: Occasionally grapple toward high ground
+6. **Difficulty**: Randomized reaction times and accuracy
 
 ## Progression (Planned)
 

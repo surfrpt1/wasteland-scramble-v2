@@ -114,10 +114,6 @@ export class TouchControls {
         this.btnSettings = this.circle(GAME_CONFIG.WIDTH - 28, 28, 26, 0x222222, 0.9, 0.6).setDepth(305);
         this.gearText = this.label(GAME_CONFIG.WIDTH - 28, 28, '\u2699', 24, '#ffffff').setDepth(305);
 
-        // Debug HUD (top-left) - live readout of touch state
-        this.debugText = this.label(90, 16, '', 12, '#aaffaa');
-        this.debugText.setOrigin(0, 0.5);
-
         this.buildSettingsPanel();
     }
 
@@ -373,17 +369,6 @@ export class TouchControls {
         if (this.btnJump.pointer === pointer) { this.state.jump = false; this.btnJump.pointer = null; this.setActive(this.btnJump, false); }
         if (this.btnHook.pointer === pointer) { this.state.grapple = false; this.btnHook.pointer = null; this.setActive(this.btnHook, false); }
         if (this.btnReload.pointer === pointer) { this.btnReload.pointer = null; this.setActive(this.btnReload, false); }
-    }
-
-    updateDebug() {
-        if (!this.debugText) return;
-        const s = this.state;
-        this.debugText.setText(
-            'L:' + (s.left ? 1 : 0) + ' R:' + (s.right ? 1 : 0) + ' U:' + (s.up ? 1 : 0) +
-            '  JUMP:' + (s.jump ? 1 : 0) + ' FIRE:' + (s.shoot ? 1 : 0) +
-            ' HOOK:' + (s.grapple ? 1 : 0) + ' RL:' + (s.reload ? 1 : 0) +
-            this.settingsMode ? ' [SETTINGS]' : ''
-        );
     }
 
     openSettings() {

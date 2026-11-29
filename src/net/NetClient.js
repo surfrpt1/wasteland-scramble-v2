@@ -37,6 +37,7 @@ export class NetClient {
         this.socket.on('room-players', (data) => this.emit('room-players', data));
         this.socket.on('countdown', (data) => this.emit('countdown', data));
         this.socket.on('game-start', (data) => this.emit('game-start', data));
+        this.socket.on('pickup-taken', (data) => this.emit('pickup-taken', data));
     }
 
     on(name, fn) {
@@ -96,6 +97,10 @@ export class NetClient {
 
     sendRespawn(x, y) {
         if (this.connected) this.socket.emit('player-respawn', { x, y });
+    }
+
+    sendPickupTake(id) {
+        if (this.connected && id) this.socket.emit('pickup-take', { id });
     }
 
     reportDeath(killerId) {
