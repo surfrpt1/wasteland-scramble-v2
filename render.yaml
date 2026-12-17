@@ -1,0 +1,15 @@
+# Render Blueprint: one free web service serves the built game and the
+# Socket.io multiplayer backend on the same HTTPS origin.
+services:
+  - type: web
+    name: wasteland-scramble
+    runtime: node
+    plan: free
+    region: oregon
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: node server.mjs
+    healthCheckPath: /
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: "20"

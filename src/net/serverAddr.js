@@ -1,9 +1,9 @@
 // Shared server-address resolution for the multiplayer backend.
 // Priority:
 //   1. Explicit URL (e.g. set in the registry from a query param / config).
-//   2. VITE_SERVER_URL compile-time var (client on Pages + server on Railway).
+//   2. VITE_SERVER_URL compile-time var (client on Pages + server on Render).
 //   3. Local dev (Vite on a random port): the node server on :3001.
-//   4. Deployed single Railway service: the same origin that served the page.
+//   4. Deployed single Render service: the same origin that served the page.
 export function resolveServerAddr(explicit) {
     if (explicit) return explicit;
     if (import.meta.env?.VITE_SERVER_URL) return import.meta.env.VITE_SERVER_URL;

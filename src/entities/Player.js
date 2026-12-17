@@ -319,7 +319,7 @@ export class Player {
         this.hpBar.fillRect(x, yTop, 36 * hpPct, 5);
     }
 
-    takeDamage(amount) {
+    takeDamage(amount, allowDeath = true) {
         if (!this.isAlive) return;
         if (this.scene.time.now < this.spawnShieldUntil) return;
         this.health -= amount;
@@ -334,7 +334,13 @@ export class Player {
         this.scene.time.delayedCall(100, () => {
             if (this.sprite.active) this.sprite.clearTint();
         });
-        if (this.health <= 0) this.die('combat');
+        if (this.health <= 0) {
+            // Online, the server is the only authority allowed to kill a
+            // player. Local hit prediction may still flash/hurt but clamps at
+            // 1 HP so a diverged client sim cannot trigger a ghost death.
+            if (allowDeath) this.die('combat');
+            else this.health = 1;
+        }
     }
 
     // Radiation bypasses the normal damage tint/sound (it would fire every

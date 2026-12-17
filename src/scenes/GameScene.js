@@ -1515,15 +1515,17 @@ export class GameScene extends Phaser.Scene {
                     this.weapons[0].reload(time);
                 }
 
-                const touchDevice = this.sys.game.device.input.touch;
-
                 const stick = this.touchControls.state.fireAngle;
                 const mousePointer = this.input.activePointer;
+                // Phaser's Pointer exposes `wasTouch`, not `pointerType`. Gating
+                // on the pointer (not just the device) keeps mouse aim/shoot
+                // working on touch-capable laptops too.
+                const isMousePointer = !mousePointer.wasTouch;
                 let aimX, aimY;
                 if (typeof stick === 'number') {
                     aimX = player.sprite.x + Math.cos(stick) * 200;
                     aimY = (player.sprite.y - 8) + Math.sin(stick) * 200;
-                } else if (!touchDevice) {
+                } else if (isMousePointer) {
                     aimX = mousePointer.worldX;
                     aimY = mousePointer.worldY;
                 } else {
@@ -1531,7 +1533,7 @@ export class GameScene extends Phaser.Scene {
                     aimY = player.sprite.y;
                 }
 
-                const mouseShoot = !touchDevice && this.input.activePointer.pointerType === 'mouse' && this.input.activePointer.isDown;
+                const mouseShoot = isMousePointer && mousePointer.isDown;
                 const touchShoot = this.touchControls.state.shoot;
                 const wantsShoot = (mouseShoot || touchShoot);
 
@@ -1654,7 +1656,9 @@ export class GameScene extends Phaser.Scene {
                         ws.createExplosion(bx, by, bullet.explosionRadius, bullet.damage, ownerIdx);
                     }
                 } else {
-                    hitPlayer.takeDamage(bullet.damage);
+                    // In online mode damage stays a prediction; only the
+                    // server-authoritative hp-update / elim may kill us.
+                    hitPlayer.takeDamage(bullet.damage, this.gameMode !== 'online');
                     this.spawnImpact(bx, by, bcfg.color, false);
                     if (hitPlayer === this.players[0]) {
                         this.showHitMarker(bx, by, 0xff5555);

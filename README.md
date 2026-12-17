@@ -6,7 +6,7 @@ multiplayer. Play it straight in your browser — no download needed.
 
 ## Play Online
 
-**Play now:** <https://wasteland-scramble-v2-production.up.railway.app>
+**Play now:** <https://wasteland-scramble.onrender.com>
 
 ## Features
 
@@ -49,32 +49,30 @@ multiplayer. Play it straight in your browser — no download needed.
 | Pause           | ESC          |
 | Toggle Sound    | M            |
 
-## Deployment (Railway)
+## Deployment (Render)
 
-Wasteland Scramble runs as a **single Railway service** that serves the built game **and** the
-Socket.io multiplayer backend on the same HTTPS origin — no CORS or port juggling.
+Wasteland Scramble runs as a **single Render web service** that serves the built game **and** the
+Socket.io multiplayer backend on the same HTTPS origin — no CORS or port juggling. The config is
+checked in as a Render Blueprint in `render.yaml`:
 
-Build/start steps are stored on the service via Railway's IaC config in `.railway/railway.ts`:
-
-- **Build:** `npm run build` (Vite → `dist/`)
+- **Build:** `npm ci --include=dev && npm run build` (Vite → `dist/`)
 - **Start:** `node server.mjs`
-- **Healthcheck:** `/`
+- **Health check:** `/`
+- **Plan:** free
 
-### Deploying
+### Deploying with the Blueprint
 
-From the `wasteland-scramble` project directory:
+1. Push this repo to GitHub (`surfrpt1/wasteland-scramble`).
+2. In the [Render Dashboard](https://dashboard.render.com/), click **New → Blueprint**.
+3. Connect the `surfrpt1/wasteland-scramble` repository and click **Apply**.
+4. Render creates the `wasteland-scramble` web service and deploys it automatically.
 
-```bash
-railway up --detach \
-  --project <project-id> \
-  --environment production \
-  --service wasteland-scramble-v2
-```
+Your game is then live at <https://wasteland-scramble.onrender.com>. Open it, and the client
+connects to the multiplayer server on that **same origin** automatically. The server reads
+`process.env.PORT`, which Render sets, and binds to `0.0.0.0`.
 
-Railway gives the service a public URL like
-`https://wasteland-scramble-v2-production.up.railway.app`; open it, and the client connects to
-the multiplayer server on that **same origin** automatically. The server reads
-`process.env.PORT`, which Railway sets.
+> Render's free plan spins a service down after a period of inactivity, so the first visit after
+> a quiet spell can take ~30–60 seconds to wake up. Subsequent requests are fast.
 
 ### How the client finds the server
 
@@ -82,7 +80,7 @@ Resolution order (see `src/net/serverAddr.js`):
 
 1. **Explicit** URL passed via the registry (`serverAddr`).
 2. **`VITE_SERVER_URL`** — set it only if the client and server are split across hosts
-   (e.g. client on GitHub Pages + server on Railway).
+   (e.g. client on GitHub Pages + server on Render).
 3. **Local dev** (Vite on a random port) → connects to `localhost:3001`.
 4. **Deployed single service** → connects to the same origin that served the page.
 
@@ -98,8 +96,8 @@ For the recommended single-service setup you don't need to set anything.
 ### Setup
 
 ```bash
-git clone https://github.com/surfrpt1/wasteland-scramble-v2.git
-cd wasteland-scramble-v2
+git clone https://github.com/surfrpt1/wasteland-scramble.git
+cd wasteland-scramble
 npm install
 npm run dev
 ```
