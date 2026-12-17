@@ -62,9 +62,9 @@ checked in as a Render Blueprint in `render.yaml`:
 
 ### Deploying with the Blueprint
 
-1. Push this repo to GitHub (`surfrpt1/wasteland-scramble`).
+1. Push this repo to GitHub (`surfrpt1/wasteland-scramble-v2`).
 2. In the [Render Dashboard](https://dashboard.render.com/), click **New → Blueprint**.
-3. Connect the `surfrpt1/wasteland-scramble` repository and click **Apply**.
+3. Connect the `surfrpt1/wasteland-scramble-v2` repository and click **Apply**.
 4. Render creates the `wasteland-scramble` web service and deploys it automatically.
 
 Your game is then live at <https://wasteland-scramble.onrender.com>. Open it, and the client
@@ -96,8 +96,8 @@ For the recommended single-service setup you don't need to set anything.
 ### Setup
 
 ```bash
-git clone https://github.com/surfrpt1/wasteland-scramble.git
-cd wasteland-scramble
+git clone https://github.com/surfrpt1/wasteland-scramble-v2.git
+cd wasteland-scramble-v2
 npm install
 npm run dev
 ```
